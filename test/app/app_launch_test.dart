@@ -11,6 +11,8 @@ import 'package:playlist_app/features/library/data/library_rescan_service.dart';
 import 'package:playlist_app/features/settings/presentation/legal_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/app_fonts.dart';
+
 class _FakeNotifications implements LocalNotificationService {
   int initializations = 0;
 
@@ -52,6 +54,8 @@ class _FakeRescan implements LibraryRescanService {
 }
 
 void main() {
+  setUpAll(loadAppFonts);
+
   testWidgets('later launches never ask again for system permissions (a refusal at onboarding stands)', (
     tester,
   ) async {
