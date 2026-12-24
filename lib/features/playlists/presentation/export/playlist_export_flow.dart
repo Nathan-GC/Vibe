@@ -1,15 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:vibe_power/vibe_power.dart';
 
+import '../../../../core/diagnostics/error_journal.dart';
+import '../../../../core/playlist_manifest/playlist_manifest.dart';
 import '../../../../core/playlist_manifest/tune_my_music_csv.dart';
 import '../../../../core/storage/database/app_database.dart';
 import '../../data/playlist_manifest_service.dart';
@@ -37,8 +36,9 @@ class PlaylistExportFlow {
     bool opened = false;
     try {
       opened = await VibePower.openUrl(_tuneMyMusicUrl);
-    } catch (_) {
+    } catch (error, stack) {
       // Sans module natif, même repli que sans navigateur.
+      recordError('Export', error, stack);
     }
     if (!opened) {
       messenger.showSnackBar(
@@ -51,7 +51,24 @@ class PlaylistExportFlow {
   static Future<void> run(BuildContext context, WidgetRef ref, Playlist playlist) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final PlaylistManifestService service = ref.read(playlistManifestServiceProvider);
-    final int tracks = (await service.buildManifest(playlist.id)).tracks.length;
+    try {
+      await _export(context, messenger, service, playlist);
+    } catch (error, stack) {
+      // Lecture ou enregistrement refusé. Une annulation n'arrive pas ici : le sélecteur renvoie alors null.
+      recordError('Export', error, stack);
+      messenger.showSnackBar(const SnackBar(content: Text('Export impossible')));
+    }
+  }
+
+  static Future<void> _export(
+    BuildContext context,
+    ScaffoldMessengerState messenger,
+    PlaylistManifestService service,
+    Playlist playlist,
+  ) async {
+    // Lue une fois : le compte annoncé et le fichier écrit viennent de la même lecture.
+    final PlaylistManifest manifest = await service.buildManifest(playlist.id);
+    final int tracks = manifest.tracks.length;
     if (!context.mounted) return;
 
     final _Format? format = await showModalBottomSheet<_Format>(
@@ -68,8 +85,8 @@ class PlaylistExportFlow {
     }
 
     final List<String> contents = format == _Format.csv
-        ? await service.exportTuneMyMusicCsv(playlist.id)
-        : [await service.exportManifestJson(playlist.id)];
+        ? PlaylistManifestService.tuneMyMusicCsv(manifest)
+        : [PlaylistManifestService.manifestJson(manifest)];
     final List<(String, Uint8List)> files = [
       for (final (int i, String content) in contents.indexed)
         (
@@ -80,34 +97,23 @@ class PlaylistExportFlow {
     ];
 
     int saved = 0;
-    try {
-      for (final (String name, Uint8List bytes) in files) {
-        final Uri? uri = await FilePicker.saveFile(
-          fileName: name,
-          bytes: bytes,
-          mimeType: format.mimeType,
-          dialogTitle: 'Exporter « ${playlist.title} »',
-        );
-        if (uri == null) {
-          if (saved > 0) {
-            messenger.showSnackBar(SnackBar(
-              content: Text('$saved ${saved > 1 ? 'fichiers' : 'fichier'} sur ${files.length} '
-                  '${saved > 1 ? 'enregistrés' : 'enregistré'}.'),
-            ));
-          }
-          return;
+    for (final (String name, Uint8List bytes) in files) {
+      final Uri? uri = await FilePicker.saveFile(
+        fileName: name,
+        bytes: bytes,
+        mimeType: format.mimeType,
+        dialogTitle: 'Exporter « ${playlist.title} »',
+      );
+      if (uri == null) {
+        if (saved > 0) {
+          messenger.showSnackBar(SnackBar(
+            content: Text('$saved ${saved > 1 ? 'fichiers' : 'fichier'} sur ${files.length} '
+                '${saved > 1 ? 'enregistrés' : 'enregistré'}.'),
+          ));
         }
-        saved++;
+        return;
       }
-    } catch (_) {
-      final Directory documents = await getApplicationDocumentsDirectory();
-      final Directory exports = await Directory(p.join(documents.path, 'exports')).create(recursive: true);
-      for (final (String name, Uint8List bytes) in files) {
-        await File(p.join(exports.path, name)).writeAsBytes(bytes);
-      }
-      final String where = files.length > 1 ? exports.path : p.join(exports.path, files.single.$1);
-      messenger.showSnackBar(SnackBar(content: Text('Exportée : $where')));
-      return;
+      saved++;
     }
     if (format == _Format.csv && context.mounted) {
       // Sans attendre sa fermeture : l'export est fini, la page ne doit plus se dire occupée.

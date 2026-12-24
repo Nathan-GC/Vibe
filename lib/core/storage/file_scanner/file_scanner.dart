@@ -17,8 +17,6 @@ class FileScanResult {
 /// de durée < 30s s'applique en aval, une fois les métadonnées du fichier lues
 /// (voir LibraryScanService), car il nécessite un décodage.
 class FileScanner {
-  FileScanner({Set<String>? extensions}) : _supportedExtensions = extensions ?? _defaultExtensions;
-
   static const Set<String> _defaultExtensions = {'.mp3', '.m4a', '.flac', '.aac', '.ogg'};
   static const Set<String> _excludedDirNames = {
     'WhatsApp',
@@ -36,8 +34,6 @@ class FileScanner {
   // sniffer les octets serait coûteux sur un scan plein-appareil, alors que
   // cette extension est un signal fiable à elle seule.
   static const String _incompleteDownloadExtension = '.giga';
-
-  final Set<String> _supportedExtensions;
 
   /// Scan récursif tolérant aux erreurs : un sous-dossier illisible (permission
   /// refusée sur le dossier privé d'une autre app, point de montage retiré en
@@ -75,7 +71,7 @@ class FileScanner {
     final String ext = _extensionOf(normalizedPath);
     if (ext.isEmpty) return false;
     if (_excludedExtensions.contains(ext)) return false;
-    return _supportedExtensions.contains(ext);
+    return _defaultExtensions.contains(ext);
   }
 
   bool _hasExtension(String normalizedPath, String extension) => _extensionOf(normalizedPath) == extension;

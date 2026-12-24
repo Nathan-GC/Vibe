@@ -14,10 +14,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../support/app_fonts.dart';
 
 class _FakeNotifications implements LocalNotificationService {
+  _FakeNotifications({this.fails = false});
+
+  final bool fails;
   int initializations = 0;
 
   @override
-  Future<void> initialize({void Function()? onNotificationTap}) async => initializations++;
+  Future<void> initialize({void Function()? onNotificationTap}) async {
+    initializations++;
+    if (fails) throw StateError('notifications indisponibles');
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -97,5 +103,36 @@ void main() {
     // Nouveau scan des métadonnées (la garde RGPD et le drapeau sont dans le service, testés à part).
     expect(rescan.runs, 1);
     expect(permissionCalls, isNot(contains('requestPermissions')));
+  });
+
+  testWidgets('notifications that fail do not stop the other launch tasks', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'onboarding.full_scan_completed': true,
+      'legal.accepted_version': LegalScreen.lastUpdated,
+    });
+    final _FakeNotifications notifications = _FakeNotifications(fails: true);
+    final _FakeCoverTrigger coverTrigger = _FakeCoverTrigger();
+    final _FakeCoverBackfill coverBackfill = _FakeCoverBackfill();
+    final _FakeRescan rescan = _FakeRescan();
+    int purgeChecks = 0;
+
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        localNotificationServiceProvider.overrideWithValue(notifications),
+        purgeCheckOnLaunchProvider.overrideWith((ref) async => purgeChecks++),
+        remoteCoverAutoTriggerProvider.overrideWithValue(coverTrigger),
+        embeddedCoverBackfillProvider.overrideWithValue(coverBackfill),
+        libraryRescanServiceProvider.overrideWithValue(rescan),
+      ],
+      child: const PlaylistApp(),
+    ));
+    await tester.pump(const Duration(seconds: 1));
+
+    expect(tester.takeException(), isNull);
+    expect(notifications.initializations, 1);
+    expect(coverTrigger.passes, 1);
+    expect(coverBackfill.runs, 1);
+    expect(rescan.runs, 1);
+    expect(purgeChecks, 1);
   });
 }
