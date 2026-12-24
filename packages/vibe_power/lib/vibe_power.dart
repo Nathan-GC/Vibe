@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 
-/// Pont natif minimal (Android) du mode Focus de Vibe Player.
+/// Pont natif minimal (Android) de Vibe Player : mode Focus et ouverture d'une adresse dans le navigateur.
 ///
 /// Plugin local plutôt que `wakelock_plus`/`battery_plus` : ceux-ci
 /// imposaient un téléchargement Maven (AGP 8.12.1) impossible sur le poste
@@ -23,4 +23,7 @@ class VibePower {
   /// (`ACTION_POWER_SAVE_MODE_CHANGED`), tant qu'il y a un abonné.
   static Stream<bool> get powerSaveModeChanges =>
       _powerSaveEvents.receiveBroadcastStream().map((event) => event == true);
+
+  /// `Intent.ACTION_VIEW` sur une adresse `https` ; `false` si aucune app ne sait l'ouvrir.
+  static Future<bool> openUrl(String url) async => await _methods.invokeMethod<bool>('openUrl', url) ?? false;
 }
