@@ -21,6 +21,11 @@
          package-archive) — sans elle, Android bloque silencieusement
          l'installation ou redirige vers un écran de blocage. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Ajoutés par `open_filex`, qui n'ouvre ici que l'APK d'une mise à jour. Les
+         photos et vidéos de fond passent par le sélecteur d'Android, qui ne donne
+         que le fichier choisi : Vibe n'a pas à voir le reste de la galerie. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove"/>
     <application
         android:label="Vibe"
         android:name="${applicationName}"

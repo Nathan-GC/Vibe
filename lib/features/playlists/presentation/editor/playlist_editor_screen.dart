@@ -4,12 +4,12 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/audio_engine/player_controller.dart';
 import '../../../../core/diagnostics/error_journal.dart';
 import '../../../../core/identity/track_search.dart';
+import '../../../../core/media/pick_photo.dart';
 import '../../../../core/navigation/open_player.dart';
 import '../../../../core/shared/text/french_count.dart';
 import '../../../../core/shared/widgets/list_search_field.dart';
@@ -329,12 +329,12 @@ class _PlaylistEditorScreenState extends ConsumerState<PlaylistEditorScreen> {
   Future<void> _pickCoverImage() async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     try {
-      final XFile? picked = await ImagePicker().pickImage(source: ImageSource.gallery, imageQuality: 90);
+      final String? picked = await pickPhoto(Navigator.of(context), PhotoUse.cover);
       if (picked == null || !mounted) return;
 
       final PlaylistRepository repository = ref.read(playlistRepositoryProvider);
       await ref.read(storageManagerServiceProvider).importPlaylistCoverImage(
-            File(picked.path),
+            File(picked),
             _id,
             save: (path) => repository.updateCoverImagePath(_id, path),
           );
